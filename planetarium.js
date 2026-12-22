@@ -110,7 +110,7 @@ function buildTour() {
   if (shower) {
     const v = eqVec(shower.s[3], shower.s[4]); let top = null;
     for (let m = t0; m <= dawn; m += 20 * MIN) { const p = where({ v }, m); if (!top || p.alt > top.alt) top = { ...p, m }; }
-    if (top && top.alt > 20) stops.push({ kind: 'shower', name: shower.s[0], shower: shower.s, days: shower.d, v, con: [shower.s[5]], fov: 80, m: top.m });
+    if (top && top.alt > 20) stops.push({ kind: 'shower', name: shower.s[0], short: '流星群', shower: shower.s, days: shower.d, v, con: [shower.s[5]], fov: 80, m: top.m });
   }
   // Walk the stops in time order; within one moment, always turn to the nearest.
   stops.sort((a, b) => a.m - b.m);
@@ -123,9 +123,33 @@ function buildTour() {
   last = Math.max(last, t0);
   tour = [{ kind: 'intro', name: `${place.name}の今夜の空`, m: t0, view: { az: obs.latitude >= 0 ? 180 : 0, alt: 38, fov: 105 } }, ...ordered,
     { kind: 'end', name: 'ここからはご自由に', m: last, view: { az: obs.latitude >= 0 ? 180 : 0, alt: 90, fov: 214 } }];
-  $('marks').innerHTML = [...new Set(tour.map(s => s.m))].map(m => `<i style="left:${pct(m)}%"></i>`).join('');
+  drawMarks();
   if (polarDay && layers.day) { layers.day = false; forcedDark = true; drawLayers(); }
 }
+
+// 夜の帯の上に、見どころを名前つきのボタンで並べる。重なるときは横にずらし、入りきらなければまとめる
+let marks = [];
+function drawMarks() {
+  const box = $('marks'), wide = box.offsetWidth, G = new Map();
+  tour.forEach((s, i) => { if (!s.view) G.set(s.m, [...(G.get(s.m) || []), i]); });
+  marks = [...G].map(([m, ids]) => ({ m, ids }));
+  const text = g => (tour[g.ids[0]].short || tour[g.ids[0]].name) + (g.ids.length > 1 ? 'ほか' : '');
+  ctx.save(); ctx.font = `500 ${W <= 700 ? 13 : 14}px Jost,"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif`;
+  const size = () => marks.reduce((n, g) => n + (g.w = Math.ceil(ctx.measureText(text(g)).width) + 16) + 5, -5);
+  while (size() > wide && marks.length > 1) {
+    let j = 1; for (let i = 2; i < marks.length; i++) if (marks[i].m - marks[i - 1].m < marks[j].m - marks[j - 1].m) j = i;
+    marks[j - 1].ids.push(...marks[j].ids); marks.splice(j, 1);
+  }
+  ctx.restore();
+  let edge = 0; for (const g of marks) { g.at = pct(g.m) / 100 * wide; g.x = Math.max(edge, g.at - g.w / 2); edge = g.x + g.w + 5; }
+  edge = wide; for (const g of [...marks].reverse()) { g.x = Math.min(g.x, edge - g.w); edge = g.x - 5; }
+  const held = [...box.querySelectorAll('button')].indexOf(document.activeElement);
+  box.innerHTML = marks.map(g => `<button data-go="${g.ids[0]}" style="left:${g.x}px;width:${g.w}px" aria-label="${esc(`${clock(g.m)}の${g.ids.map(i => tour[i].name).join('、')}を見る`)}" title="${esc(`${clock(g.m)} ${g.ids.map(i => tour[i].name).join('、')}`)}">${esc(text(g))}</button>`).join('') + `<svg aria-hidden="true">${marks.map(g => `<path d="M${clamp(g.at, g.x + 6, g.x + g.w - 6)} 32L${g.at} 48"/>`).join('')}</svg>`;
+  if (held >= 0) box.querySelectorAll('button')[Math.min(held, marks.length - 1)]?.focus();
+  lightMark();
+}
+const lightMark = () => $('marks').querySelectorAll('button').forEach((b, i) => { const on = mode === 'tour' && marks[i].ids.includes(step); b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); });
+$('marks').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.go); };
 
 function words(s) {
   if (s.kind === 'intro') {
@@ -178,7 +202,7 @@ function setAuto(on) { auto = on; if (on) narrate(); else quiet(); const b = $('
 
 /* ---------- panel ---------- */
 function drawPanel() {
-  const P = $('panel'); $('b-tour').hidden = mode !== 'free'; P.hidden = mode === 'free';
+  const P = $('panel'); $('b-tour').hidden = mode !== 'free'; P.hidden = mode === 'free'; lightMark();
   if (mode === 'free') return;
   if (mode === 'info') { drawInfo(); return; }
   const s = tour[step], w = words(s), last = step === tour.length - 1;
@@ -225,7 +249,7 @@ function layout() {
   W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
   const P = $('panel'), r = P.hidden ? null : P.getBoundingClientRect(), phone = W <= 700, foot = document.querySelector('footer').offsetHeight;
-  const left = r && !phone && W > 820 ? r.right : 0, bottom = r && phone ? r.top : H - foot, top = phone ? 60 : 40;
+  const left = r && !phone ? r.right : 0, bottom = r && phone ? r.top : H - foot, top = phone ? 60 : 40;
   chrome = ['title', 'b-place', 'b-find', 'b-show', 'zoom', 'panel', 'b-tour'].map(i => $(i).getBoundingClientRect()).filter(b => b.width).map(b => [b.left - 6, b.top - 4, b.right + 6, b.bottom + 4]);
   freeW = W - left; freeH = bottom - top; wantX = left + freeW / 2; wantY = top + freeH / 2;
   if (!cx || calm) { cx = wantX; cy = wantY; } dirty = true;
@@ -368,7 +392,8 @@ function draw(time) {
     }
   }
   if (layers.names) {
-    for (const [b, p, r] of tags) { const o = { size: b.body ? 16 : 14, w: b.body ? 500 : 400, col: b.body ? '#fff3dd' : '#b9d4d6' }; for (const [dx, dy, mid] of [[r + 8, -2], [0, -r - 14, 1], [0, r + 14, 1]]) if (label(b.name, p.x + dx, p.y + dy, { ...o, mid })) break; }
+    for (const [b, p, r] of tags) { if (b.h && b.h[2] < .035) continue; // 木立に隠れた天体には名前を出さない
+      const o = { size: b.body ? 16 : 14, w: b.body ? 500 : 400, col: b.body ? '#fff3dd' : '#b9d4d6' }; for (const [dx, dy, mid] of [[r + 8, -2], [0, -r - 14, 1], [0, r + 14, 1]]) if (label(b.name, p.x + dx, p.y + dy, { ...o, mid })) break; }
     if (lim > .5) for (const [s, x, y, r] of named) label(s.name, x + r + 6, y, { size: 14, col: '#d5e0de' });
   }
   for (const c of cons) {
@@ -392,7 +417,7 @@ function frame(time) {
   if (dirty && rot) { dirty = false; draw(time); }
   requestAnimationFrame(frame);
 }
-function setRun(on) { running = on; if (on) { flight = null; live = false; if (t >= night.to - MIN) setTime(night.from); } $('b-run').setAttribute('aria-label', on ? '時間の流れを止める' : '夜の時間を進める'); $('b-run').innerHTML = `<svg viewBox="0 0 24 24"><path d="${on ? 'M8 5v14M16 5v14' : 'M8 5l11 7-11 7z'}"/></svg>`; if (!on && mode === 'info') drawPanel(); }
+function setRun(on) { running = on; if (on) { flight = null; live = false; if (t >= night.to - MIN) setTime(night.from); } $('b-run').innerHTML = `<svg viewBox="0 0 24 24"><path d="${on ? 'M8 5v14M16 5v14' : 'M8 5l11 7-11 7z'}"/></svg>${on ? '止める' : '夜を進める'}`; if (!on && mode === 'info') drawPanel(); }
 
 /* ---------- looking around ---------- */
 const ptr = new Map(); let moved = 0, pinch = 0;
@@ -424,10 +449,14 @@ function thing(o) {
 const sheets = [['b-place', 's-place', 'i-city'], ['b-find', 's-find', 'i-find'], ['b-show', 's-show']];
 function closeSheets() { for (const [b, s] of sheets) { $(s).hidden = true; $(b).setAttribute('aria-expanded', 'false'); } }
 for (const [b, s, f] of sheets) $(b).onclick = () => { const open = $(s).hidden; closeSheets(); if (!open) return; $(s).hidden = false; $(b).setAttribute('aria-expanded', 'true'); if (f) { $(f).focus(); if (f === 'i-city') listCities(); else listFind(); } };
-addEventListener('keydown', e => { if (e.key !== 'Escape') return; const o = sheets.find(s => !$(s[1]).hidden); closeSheets(); if (o) $(o[0]).focus(); });
+const dismiss = () => { const o = sheets.find(s => !$(s[1]).hidden); closeSheets(); if (o) $(o[0]).focus(); };
+addEventListener('keydown', e => { if (e.key === 'Escape') dismiss(); });
+document.querySelectorAll('.x').forEach(b => { b.onclick = dismiss; });
 $('z-in').onclick = () => { const v = { ...(flight?.to || view) }; fly({ ...v, fov: Math.max(5, v.fov * .66) }, flight?.t1 ?? t, 350); };
 $('z-out').onclick = () => { const v = { ...(flight?.to || view) }; fly({ ...v, fov: Math.min(220, v.fov * 1.5) }, flight?.t1 ?? t, 350); };
 $('z-dome').onclick = () => fly({ az: obs.latitude >= 0 ? 180 : 0, alt: 90, fov: 214 }, flight?.t1 ?? t, 1);
+// ツアー中は今の場面へ、それ以外は最初の向きと時刻へ戻す
+$('z-reset').onclick = () => { if (mode === 'tour') return go(step); setAuto(false); setRun(false); const s = tour[0]; live = s.m === now; fly({ ...s.view }, s.m, 1, () => { if (mode === 'info') drawPanel(); }); };
 $('b-run').onclick = () => { setAuto(false); setRun(!running); };
 $('i-time').addEventListener('input', e => { flight = null; setAuto(false); setRun(false); live = false; setTime(+e.target.value); });
 $('i-time').addEventListener('change', () => mode === 'info' && drawPanel());
@@ -502,8 +531,9 @@ async function start(saved) {
   setInterval(() => { now = Date.now(); if (live && !flight && !running && now > night.from && now < night.to && now - t < 5 * MIN && now - t > 5000) setTime(now); }, 5000);
 }
 addEventListener('resize', () => { layout(); if (night) drawNight(); });
+new ResizeObserver(() => { if (tour.length) drawMarks(); }).observe($('marks'));
 new ResizeObserver(layout).observe($('panel'));
-document.fonts?.addEventListener?.('loadingdone', () => { dirty = true; }); // 和文フォントは使う字ごとに届く
+document.fonts?.addEventListener?.('loadingdone', () => { dirty = true; if (tour.length) drawMarks(); }); // 和文フォントは使う字ごとに届く
 const hot = window.claude?.hot; hot?.snapshot?.(() => place ? { place: guessed ? null : place, nightDate, step, t, live, view, free: mode === 'free' } : null);
 if (hot?.ready) hot.ready(start); else start(hot?.data);
 }
