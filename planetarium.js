@@ -144,7 +144,7 @@ function drawMarks() {
   let edge = 0; for (const g of marks) { g.at = pct(g.m) / 100 * wide; g.x = Math.max(edge, g.at - g.w / 2); edge = g.x + g.w + 5; }
   edge = wide; for (const g of [...marks].reverse()) { g.x = Math.min(g.x, edge - g.w); edge = g.x - 5; }
   const held = [...box.querySelectorAll('button')].indexOf(document.activeElement);
-  box.innerHTML = marks.map(g => `<button data-go="${g.ids[0]}" style="left:${g.x}px;width:${g.w}px" aria-label="${esc(`${clock(g.m)}の${g.ids.map(i => tour[i].name).join('、')}を見る`)}" title="${esc(`${clock(g.m)} ${g.ids.map(i => tour[i].name).join('、')}`)}">${esc(text(g))}</button>`).join('') + `<svg aria-hidden="true">${marks.map(g => `<path d="M${clamp(g.at, g.x + 6, g.x + g.w - 6)} 32L${g.at} 48"/>`).join('')}</svg>`;
+  box.innerHTML = marks.map(g => `<button data-go="${g.ids[0]}" style="left:${g.x}px;width:${g.w}px" aria-label="${esc(`${clock(g.m)}の${g.ids.map(i => tour[i].name).join('、')}を見る`)}" title="${esc(`${clock(g.m)} ${g.ids.map(i => tour[i].name).join('、')}`)}">${esc(text(g))}</button>`).join('') + `<svg aria-hidden="true">${marks.map(g => `<path d="M${clamp(g.at, g.x + 6, g.x + g.w - 6)} 32L${g.at} 44"/>`).join('')}</svg>`;
   if (held >= 0) box.querySelectorAll('button')[Math.min(held, marks.length - 1)]?.focus();
   lightMark();
 }
@@ -201,19 +201,22 @@ function narrate() {
 function setAuto(on) { auto = on; if (on) narrate(); else quiet(); const b = $('b-auto'); if (b) b.textContent = on ? '一時停止' : '自動再生'; }
 
 /* ---------- panel ---------- */
+let more = false; // 「くわしく」を開いているか
+const CROSS = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const brief = text => `${esc(more ? text : text.slice(0, text.indexOf('。') + 1))} <button class="link" data-more aria-expanded="${more}">${more ? '短くする' : 'くわしく'}</button>`;
 let shown = -1; // 直前に見せたページ。めくる向きを決める
 function drawPanel() {
   const P = $('panel'); $('b-tour').hidden = mode !== 'free'; P.hidden = mode === 'free'; lightMark();
   if (mode === 'free') return;
   if (mode === 'info') { drawInfo(); return; }
   const s = tour[step], w = words(s), last = step === tour.length - 1, held = P.contains(document.activeElement) && document.activeElement.dataset.nav;
-  P.innerHTML = `<div class="steps">${tour.map((x, i) => `<button data-go="${i}" class="${i <= step ? 'on' : ''}" aria-label="${esc(x.name)}"${i === step ? ' aria-current="step"' : ''} title="${esc(x.name)}"></button>`).join('')}</div>
+  P.innerHTML = `<div class="head"><div class="steps">${tour.map((x, i) => `<button data-go="${i}" class="${i <= step ? 'on' : ''}" aria-label="${esc(x.name)}"${i === step ? ' aria-current="step"' : ''} title="${esc(x.name)}"></button>`).join('')}</div>
+    <span class="count">${step + 1} / ${tour.length}</span>${last ? '' : `<button id="b-auto">${auto ? '一時停止' : '自動再生'}</button>`}<button class="x" data-free aria-label="説明を隠して空を広く見る" title="説明を隠す">${CROSS}</button></div>
     <div class="page"><button class="turn" data-nav="-1" data-go="${step - 1}" aria-label="前のページ"${step ? '' : ' disabled'}><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="words"><h2>${esc(s.name)}</h2>${w.sub ? `<p class="sub">${esc(w.sub)}</p>` : ''}${w.look ? `<p class="where">${esc(clock(s.m))}、${esc(w.look)}</p>` : ''}
-    <p>${esc(w.text)}</p><p class="tip">${esc(w.tip)}</p></div>
+    <div class="words"><h2>${esc(s.name)}</h2>${w.look ? `<p class="where">${esc(clock(s.m))}、${esc(w.look)}</p>` : ''}${more && w.sub ? `<p class="sub">${esc(w.sub)}</p>` : ''}
+    <p>${brief(w.text)}</p>${more ? `<p class="tip">${esc(w.tip)}</p>` : ''}</div>
     <button class="turn" data-nav="1" data-go="${step + 1}" aria-label="次のページ"${last ? ' disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
-    <div class="row">${last ? '<button class="go" data-go="0">最初から</button>' : `<button class="go" data-go="${step + 1}">${step ? '次へ' : 'ツアーを始める'}</button>`}
-    ${step ? `<button data-go="${step - 1}">戻る</button>` : ''}${last ? '<button data-free>自由に見る</button>' : `<button id="b-auto">${auto ? '一時停止' : '自動再生'}</button>`}<span class="count">${step + 1} / ${tour.length}</span></div>`;
+    ${step === 0 ? '<div class="row"><button class="go" data-go="1">ツアーを始める</button></div>' : last ? '<div class="row"><button class="go" data-go="0">最初から</button><button data-free>自由に見る</button></div>' : ''}`;
   P.scrollTop = 0;
   if (shown !== step) { const t = P.querySelector('.words'); t.style.setProperty('--d', step < shown ? -1 : 1); if (shown >= 0) t.classList.add('in'); shown = step; }
   if (held) (P.querySelector(`[data-nav="${held}"]:not(:disabled)`) || P.querySelector('[data-nav]:not(:disabled)'))?.focus();
@@ -223,16 +226,16 @@ function drawInfo() {
   if (!key) { const e = A.EquatorFromVector(new A.Vector(...o.v, T)); A.DefineStar('Star1', e.ra, e.dec, 1000); key = 'Star1'; }
   const r = A.SearchRiseSet(key, obs, 1, T, 1.5), s = A.SearchRiseSet(key, obs, -1, T, 1.5), top = A.SearchHourAngle(key, obs, 0, T, 1);
   const rows = [], up = p.alt > 0, day = ms => ymd(ms) === ymd(t) ? clock(ms) : `${fmt(ms, { weekday: 'short' })}曜 ${clock(ms)}`;
-  if (o.mag != null) rows.push(['明るさ', `${o.mag.toFixed(1).replace('-', '−')}等`]);
-  if (o.bv != null) rows.push(['色', o.bv < 0 ? '青白' : o.bv < .3 ? '白' : o.bv < .6 ? '黄白' : o.bv < .9 ? '黄' : o.bv < 1.4 ? 'オレンジ' : '赤みの強いオレンジ']);
+  if (more && o.mag != null) rows.push(['明るさ', `${o.mag.toFixed(1).replace('-', '−')}等`]);
+  if (more && o.bv != null) rows.push(['色', o.bv < 0 ? '青白' : o.bv < .3 ? '白' : o.bv < .6 ? '黄白' : o.bv < .9 ? '黄' : o.bv < 1.4 ? 'オレンジ' : '赤みの強いオレンジ']);
   if (r) rows.push(['昇る', day(r.date.getTime())]);
   if (up || r) rows.push(['もっとも高い', `${day(top.time.date.getTime())}（高度${Math.round(top.hor.altitude)}°）`]);
   if (s) rows.push(['沈む', day(s.date.getTime())]); else if (up && !r) rows.push(['沈む', 'ここでは沈みません']);
   let later = null; if (p.alt < 8) for (let m = night.dusk; m <= night.dawn; m += 10 * MIN) if (where(o, m).alt > 15) { later = m; break; }
   const nowText = up ? `${clock(t)}、${whereText(p)}` : !r && !s ? 'ここでは昇りません' : `${clock(t)}には地平線の下`;
-  $('panel').innerHTML = `<h2>${esc(o.name)}</h2><p class="sub">${esc(o.sub || '')}</p><p class="where">${esc(nowText)}</p>${o.text ? `<p>${esc(o.text)}</p>` : ''}
+  $('panel').innerHTML = `<div class="head"><h2>${esc(o.name)}</h2><button class="x" data-free aria-label="閉じる">${CROSS}</button></div><p class="sub">${esc(o.sub || '')}</p><p class="where">${esc(nowText)}</p><p>${o.text ? brief(o.text) : `<button class="link" data-more aria-expanded="${more}">${more ? '短くする' : 'くわしく'}</button>`}</p>
     <dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
-    <div class="row">${later ? `<button class="go" data-at="${later}">${esc(clock(later))}の空で見る</button>` : ''}<button data-tour>ツアーに戻る</button><button data-free>閉じる</button></div>`;
+    <div class="row">${later ? `<button class="go" data-at="${later}">${esc(clock(later))}の空で見る</button>` : ''}<button data-tour>ツアーに戻る</button></div>`;
 }
 function select(o, move) {
   setAuto(false); setRun(false); mode = 'info'; sel = o; drawPanel(); layout();
@@ -240,7 +243,8 @@ function select(o, move) {
 }
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.go) go(+b.dataset.go);
+  if ('more' in b.dataset) { more = !more; drawPanel(); $('panel').querySelector('[data-more]').focus({ preventScroll: true }); }
+  else if (b.dataset.go) go(+b.dataset.go);
   else if (b.id === 'b-auto') setAuto(!auto);
   else if (b.dataset.at) { const m = +b.dataset.at, p = where(sel, m); live = false; fly({ az: p.az, alt: clamp(p.alt, 12, 88), fov: sel.fov || 55 }, m, 1, () => mode === 'info' && drawPanel()); }
   else if ('tour' in b.dataset) go(Math.max(0, step));
