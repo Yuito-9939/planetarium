@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>今夜のプラネタリウム</title>
+<meta name="claude:search" content="選んだ場所と日付の夜空を画面いっぱいに映す、日本語のプラネタリウム。実際の星、惑星、月、天の川、星座を表示し、ガイドツアーが今夜の見どころを順に案内する。音声読み上げにも対応。ドラッグで見回し、拡大、検索、日の入りから日の出までの時間移動ができる。暗いドームにバラ色の光の矢印。星図、星座早見、天体観測ガイドとも呼ばれ、Stellariumに似ている。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap">
+<link rel="stylesheet" href="planetarium.css">
+</head>
+<body>
+<canvas id="sky" tabindex="0" aria-label="星空。ドラッグか矢印キーで見回し、プラスとマイナスで拡大縮小します。星、惑星、星座名をクリックすると詳細が出ます。"></canvas>
+
+<header>
+  <div>
+    <h1 id="title">今夜の星空</h1>
+    <button id="b-place" class="link" aria-expanded="false" aria-controls="s-place">場所と日付を変更</button>
+  </div>
+  <nav aria-label="ツール">
+    <button id="b-find" aria-expanded="false" aria-controls="s-find">探す</button>
+    <button id="b-show" aria-expanded="false" aria-controls="s-show">表示</button>
+  </nav>
+</header>
+
+<section class="sheet" id="s-place" aria-label="場所と日付" hidden>
+  <label for="i-city">都市</label>
+  <input id="i-city" type="search" placeholder="都市名を入力" autocomplete="off">
+  <div class="list" id="l-city"></div>
+  <form id="f-coord">
+    <p>一覧にない場所は、緯度と経度で指定できます。時刻はこの端末のタイムゾーンで表示します。</p>
+    <div class="pair">
+      <div><label for="i-lat">緯度（南はマイナス）</label><input id="i-lat" type="number" step="any" min="-89" max="89" required placeholder="35.7"></div>
+      <div><label for="i-lon">経度（西はマイナス）</label><input id="i-lon" type="number" step="any" min="-180" max="180" required placeholder="139.7"></div>
+    </div>
+    <button>この座標を使う</button>
+  </form>
+  <label for="i-date">見たい夜の日付</label>
+  <input id="i-date" type="date" min="1900-01-01" max="2100-12-31">
+</section>
+
+<section class="sheet right" id="s-find" aria-label="星空から探す" hidden>
+  <label for="i-find">星、惑星、星座の名前</label>
+  <input id="i-find" type="search" placeholder="例：ベガ、オリオン" autocomplete="off">
+  <div class="list" id="l-find"></div>
+</section>
+
+<section class="sheet right" id="s-show" aria-label="表示" hidden>
+  <div id="layers"></div>
+  <p class="small">星の位置と明るさはヒッパルコス星表（d3-celestial経由）によります。太陽、月、惑星の位置はAstronomy Engineで計算しています。地平線の風景は架空のものです。</p>
+</section>
+
+<div id="zoom" role="group" aria-label="視野">
+  <button id="z-in" aria-label="拡大"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="z-out" aria-label="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button id="z-dome" aria-label="空全体" title="空全体"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.2"/></svg></button>
+</div>
+
+<main id="panel" aria-live="polite"><h2>まもなく投影が始まります</h2><p>星のデータを読み込んでいます。</p></main>
+<button id="b-tour" hidden>ツアーに戻る</button>
+
+<footer>
+  <div id="clock">
+    <button id="b-run" aria-label="夜の時間を進める"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button>
+    <output id="time" for="i-time"></output>
+    <button id="b-now" class="link" hidden>現在</button>
+  </div>
+  <div id="night">
+    <div id="marks"></div>
+    <input id="i-time" type="range" aria-label="夜の時刻" step="60000">
+    <div id="hours"></div>
+  </div>
+</footer>
+<div id="red" hidden></div>
+<script src="astronomy.browser.min.js"></script>
+<script src="guide.js"></script>
+<script src="planetarium.js"></script>
+</body>
+</html>
