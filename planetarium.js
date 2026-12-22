@@ -201,17 +201,22 @@ function narrate() {
 function setAuto(on) { auto = on; if (on) narrate(); else quiet(); const b = $('b-auto'); if (b) b.textContent = on ? '一時停止' : '自動再生'; }
 
 /* ---------- panel ---------- */
+let shown = -1; // 直前に見せたページ。めくる向きを決める
 function drawPanel() {
   const P = $('panel'); $('b-tour').hidden = mode !== 'free'; P.hidden = mode === 'free'; lightMark();
   if (mode === 'free') return;
   if (mode === 'info') { drawInfo(); return; }
-  const s = tour[step], w = words(s), last = step === tour.length - 1;
+  const s = tour[step], w = words(s), last = step === tour.length - 1, held = P.contains(document.activeElement) && document.activeElement.dataset.nav;
   P.innerHTML = `<div class="steps">${tour.map((x, i) => `<button data-go="${i}" class="${i <= step ? 'on' : ''}" aria-label="${esc(x.name)}"${i === step ? ' aria-current="step"' : ''} title="${esc(x.name)}"></button>`).join('')}</div>
-    <h2>${esc(s.name)}</h2>${w.sub ? `<p class="sub">${esc(w.sub)}</p>` : ''}${w.look ? `<p class="where">${esc(clock(s.m))}、${esc(w.look)}</p>` : ''}
-    <p>${esc(w.text)}</p><p class="tip">${esc(w.tip)}</p>
+    <div class="page"><button class="turn" data-nav="-1" data-go="${step - 1}" aria-label="前のページ"${step ? '' : ' disabled'}><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="words"><h2>${esc(s.name)}</h2>${w.sub ? `<p class="sub">${esc(w.sub)}</p>` : ''}${w.look ? `<p class="where">${esc(clock(s.m))}、${esc(w.look)}</p>` : ''}
+    <p>${esc(w.text)}</p><p class="tip">${esc(w.tip)}</p></div>
+    <button class="turn" data-nav="1" data-go="${step + 1}" aria-label="次のページ"${last ? ' disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <div class="row">${last ? '<button class="go" data-go="0">最初から</button>' : `<button class="go" data-go="${step + 1}">${step ? '次へ' : 'ツアーを始める'}</button>`}
     ${step ? `<button data-go="${step - 1}">戻る</button>` : ''}${last ? '<button data-free>自由に見る</button>' : `<button id="b-auto">${auto ? '一時停止' : '自動再生'}</button>`}<span class="count">${step + 1} / ${tour.length}</span></div>`;
   P.scrollTop = 0;
+  if (shown !== step) { const t = P.querySelector('.words'); t.style.setProperty('--d', step < shown ? -1 : 1); if (shown >= 0) t.classList.add('in'); shown = step; }
+  if (held) (P.querySelector(`[data-nav="${held}"]:not(:disabled)`) || P.querySelector('[data-nav]:not(:disabled)'))?.focus();
 }
 function drawInfo() {
   const o = sel, p = where(o, t), T = A.MakeTime(new Date(t)); let key = o.body;
@@ -241,6 +246,24 @@ $('panel').addEventListener('click', e => {
   else if ('tour' in b.dataset) go(Math.max(0, step));
   else if ('free' in b.dataset) { setAuto(false); mode = 'free'; sel = null; drawPanel(); layout(); dirty = true; canvas.focus({ preventScroll: true }); }
 });
+// 説明パネルを左右にスライドしてページをめくる
+let swipe = null, swiped = 0;
+{
+  const P = $('panel'), text = () => P.querySelector('.words'), rest = () => { const w = text(); if (w) { w.style.transition = calm ? '' : 'transform .18s'; w.style.transform = ''; } swipe = null; };
+  P.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && mode === 'tour' && e.isPrimary) swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0 }; });
+  P.addEventListener('pointermove', e => {
+    if (!swipe || e.pointerId !== swipe.id) return; const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    if (!swipe.on) { if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return; swipe.on = true; }
+    swipe.dx = dx; const end = dx > 0 ? step === 0 : step === tour.length - 1, w = text(); w.style.transition = 'none'; w.style.transform = `translateX(${dx * (end ? .2 : .8)}px)`;
+  });
+  P.addEventListener('pointerup', e => {
+    if (!swipe || e.pointerId !== swipe.id) return; const { dx, on } = swipe; if (on) swiped = performance.now();
+    const to = step - Math.sign(dx); if (on && Math.abs(dx) > 45 && to >= 0 && to < tour.length) { swipe = null; go(to); } else rest();
+  });
+  P.addEventListener('pointercancel', rest);
+  P.addEventListener('click', e => { if (performance.now() - swiped < 350) { e.stopPropagation(); e.preventDefault(); } }, true); // スライドの終わりでボタンを押さない
+  P.addEventListener('keydown', e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d && mode === 'tour' && tour[step + d]) { e.preventDefault(); go(step + d); } });
+}
 $('b-tour').onclick = () => go(step === tour.length - 1 ? 0 : step);
 
 /* ---------- camera ---------- */
@@ -249,7 +272,7 @@ function layout() {
   W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
   const P = $('panel'), r = P.hidden ? null : P.getBoundingClientRect(), phone = W <= 700, foot = document.querySelector('footer').offsetHeight;
-  const left = r && !phone ? r.right : 0, bottom = r && phone ? r.top : H - foot, top = phone ? 60 : 40;
+  const left = r && !phone ? r.right : 0, bottom = r && phone ? r.top : H - foot, top = phone ? (H <= 740 ? 138 : 60) : 40;
   chrome = ['title', 'b-place', 'b-find', 'b-show', 'zoom', 'panel', 'b-tour'].map(i => $(i).getBoundingClientRect()).filter(b => b.width).map(b => [b.left - 6, b.top - 4, b.right + 6, b.bottom + 4]);
   freeW = W - left; freeH = bottom - top; wantX = left + freeW / 2; wantY = top + freeH / 2;
   if (!cx || calm) { cx = wantX; cy = wantY; } dirty = true;
